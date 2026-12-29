@@ -10,8 +10,10 @@ from datetime import datetime, timezone
 import os
 from pathlib import Path
 import re
+import shutil
 import tempfile
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
 import zipfile
 
 import netCDF4 as nc
@@ -35,6 +37,22 @@ CHILE_ERA5_AREA = [-17.5, -77.0, -45.5, -71.0]
 DEFAULT_ERA5_CACHE_DIR = Path(__file__).resolve().parents[1] / "era5_cache"
 ERA5_MIN_DATE = "1940-01-01"
 ALL_WAVE_VARS = ["Hm0", "Tp", "Tm", "Tz", "Te", "Dm", "Dp", "s"]
+
+
+# Límite al descomprimir un ZIP ERA5 entregado por el usuario (protege el disco).
+MAX_ZIP_BYTES = 2 * 1024**3
+
+
+def validate_cds_url(url: str) -> str:
+    """
+    Acepta solo HTTPS hacia Copernicus. El token viaja a esta URL: si se admitiera cualquier
+    servidor, bastaría cambiar la dirección para robarlo.
+    """
+    parts = urlsplit((url or "").strip())
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" or not host.endswith(".copernicus.eu") or parts.username or parts.password:
+        raise ValueError(f"URL CDS no permitida: debe ser https en copernicus.eu (por ejemplo {DEFAULT_CDS_URL}).")
+    return url.strip()
 
 
 @dataclass
@@ -133,16 +151,21 @@ def save_cdsapirc(
     url_clean = (url or "").strip() or DEFAULT_CDS_URL
     if not key_clean:
         raise ValueError("El API Key / Personal Access Token de Copernicus CDS no puede estar vacío.")
-    if not url_clean:
-        raise ValueError("La URL del servidor Copernicus CDS no puede estar vacía.")
+    if any(c in key_clean for c in "\r\n"):
+        raise ValueError("El token de Copernicus CDS no puede contener saltos de línea.")
+    url_clean = validate_cds_url(url_clean)
 
     path = get_cdsapirc_path(rc_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"url: {url_clean}\nkey: {key_clean}\n", encoding="utf-8")
+    # Se crea ya con permisos 600 y se reemplaza de una vez: el token nunca queda legible por otros.
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=".cdsapirc_")
     try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(f"url: {url_clean}\nkey: {key_clean}\n")
+        os.replace(tmp_name, path)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
     return path
 
 
@@ -568,10 +591,20 @@ def parse_era5_netcdf_to_db(
     if zipfile.is_zipfile(src_path):
         with tempfile.TemporaryDirectory() as tmp_dir:
             with zipfile.ZipFile(src_path, "r") as zf:
-                zf.extractall(tmp_dir)
-            nc_files = sorted(Path(tmp_dir).rglob("*.nc"))
-            if not nc_files:
-                raise ValueError(f"El archivo ZIP ERA5 ({src_path.name}) no contiene archivos .nc.")
+                miembros = sorted(
+                    (m for m in zf.infolist() if not m.is_dir() and m.filename.lower().endswith(".nc")),
+                    key=lambda m: m.filename,
+                )
+                if not miembros:
+                    raise ValueError(f"El archivo ZIP ERA5 ({src_path.name}) no contiene archivos .nc.")
+                if sum(m.file_size for m in miembros) > MAX_ZIP_BYTES:
+                    raise ValueError("El ZIP ERA5 supera 2 GB descomprimido; divídalo en periodos más cortos.")
+                nc_files = []
+                for i, m in enumerate(miembros):
+                    destino = Path(tmp_dir) / f"{i:04d}.nc"  # nombre propio: se ignora la ruta del ZIP
+                    with zf.open(m) as origen, open(destino, "wb") as salida:
+                        shutil.copyfileobj(origen, salida)
+                    nc_files.append(destino)
             dbs = [_parse_single_era5_nc(nc_f, buoy_mode=buoy_mode, metadata=metadata) for nc_f in nc_files]
             return DeepWaterERA5DB.merge(dbs)
 
@@ -827,6 +860,7 @@ class ERA5WaveClient:
                     "Configure ~/.cdsapirc (url + Personal Access Token), defina CDSAPI_KEY, "
                     "o ingrese su API Key en la aplicación / CLI (--era5-key)."
                 )
+            validate_cds_url(creds.url)
             try:
                 import cdsapi
             except ImportError as exc:

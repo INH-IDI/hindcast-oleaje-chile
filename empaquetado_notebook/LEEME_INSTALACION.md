@@ -141,7 +141,7 @@ Para el cálculo sobre la malla `chile_250k`, el sistema utiliza dos archivos Ne
    - Rosas de oleaje polar y análisis de transformación espectral.
 
 3. **Hindcasting Histórico ERA5 (1940–Presente, con cuenta Copernicus CDS):**
-   - Descarga autenticada con su cuenta gratuita de Copernicus CDS (`~/.cdsapirc` o ingresando su Personal Access Token en la barra lateral) o carga de archivos NetCDF ERA5 locales.
+   - Descarga autenticada con su cuenta gratuita de Copernicus CDS (`~/.cdsapirc` o pegando su token la primera vez) o carga de archivos NetCDF ERA5 locales.
    - Caché mensual automático en `era5_cache/` para evitar descargas repetidas.
 
 ---

@@ -1,0 +1,13 @@
+[server]
+# Solo este equipo. Para abrirlo a la red use --server.address 0.0.0.0 detrás de un proxy con acceso controlado.
+address = "localhost"
+# Límite (MB) para archivos ERA5 subidos.
+maxUploadSize = 200
+
+[browser]
+gatherUsageStats = false
+
+[client]
+# Los errores no controlados se ven completos en la consola, no en la página.
+showErrorDetails = "none"
+toolbarMode = "minimal"

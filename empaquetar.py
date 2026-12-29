@@ -45,6 +45,16 @@ def sync_package(create_zip: bool = False):
     )
     print("[2/6] Copiado paquete transfer_lib/")
 
+    # 2b. Interfaz (mapa y gráficos) y configuración de Streamlit
+    for carpeta in ("componentes", ".streamlit"):
+        shutil.copytree(
+            SRC_APP / carpeta,
+            DEST_PKG / carpeta,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "secrets.toml"),
+            dirs_exist_ok=True,
+        )
+    print("[2/6] Copiados componentes/ y .streamlit/")
+
     # 3. Copiar assets (Logotipo INH)
     if (SRC_APP / "assets" / "INH.png").exists():
         shutil.copy2(SRC_APP / "assets" / "INH.png", DEST_PKG / "assets" / "INH.png")
@@ -76,7 +86,7 @@ def sync_package(create_zip: bool = False):
                 dirs[:] = [d for d in dirs if d not in [".venv", "__pycache__", ".git"]]
                 root_path = Path(root)
                 for f in files:
-                    if f.endswith((".pyc", ".tmp", ".nc")) or f == ".cdsapirc":
+                    if f.endswith((".pyc", ".tmp", ".nc")) or f in (".cdsapirc", "secrets.toml"):
                         continue
                     if root_path.name == "era5_cache" and f.endswith(".npz"):
                         continue

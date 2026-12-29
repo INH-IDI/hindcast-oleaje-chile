@@ -55,4 +55,5 @@ echo "  Para detener el servidor, presione Ctrl + C."
 echo "======================================================================"
 echo ""
 
-streamlit run app.py --server.port 8501
+# Solo accesible desde este equipo. Para abrirlo a la red: OLEAJE_HOST=0.0.0.0 bash iniciar_wsl_linux.sh
+streamlit run app.py --server.port 8501 --server.address "${OLEAJE_HOST:-localhost}" --browser.gatherUsageStats false

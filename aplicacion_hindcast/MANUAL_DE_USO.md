@@ -30,48 +30,27 @@ Ruta raíz: `/home/model2/luis/oleaje_chile/superSimple/`
 Para iniciar la aplicación interactiva en el navegador:
 
 ```bash
-streamlit run aplicacion_hindcast/app.py --server.port 8501
+streamlit run aplicacion_hindcast/app.py --server.port 8501 --server.address localhost
 ```
 
-### Elementos Principales de la Interfaz:
+### Interfaz
 
-- **Encabezado Institucional:** Contiene el logotipo oficial del **Instituto Nacional de Hidráulica (INH)** junto al título dinámico del sistema.
-- **Aviso Legal (Disclaimer):** Ubicado en el pie de página de la aplicación, advierte que los datos modelados (tanto hindcast como pronóstico) son aproximaciones numéricas bajo propio riesgo.
+**Elegir el punto (columna izquierda)**
+- Haga clic en un sitio o en cualquier lugar del mar, o búsquelo por nombre. También puede ingresar coordenadas.
+- Verde: dentro de la malla SWAN. Naranjo: a menos de 2 km; se usan los tres nodos más cercanos. Gris: sin cobertura (lagos, canales, fiordos, islas oceánicas); no se puede elegir.
+- El botón de capas cambia el fondo (mapa, satélite, batimetría) y muestra u oculta sitios y boyas. Sin internet se ve solo el contorno de la malla.
 
-### Flujo de trabajo en el Panel Lateral (Sidebar):
+**Elegir los datos (arriba)**
+- **Pronóstico:** NOAA WW3, unos 6 días. Muestra el valor más cercano a la hora actual y el máximo previsto. Avisa si no pudo actualizar o si el pronóstico ya venció.
+- **Histórico 1980–2015:** Atlas UV; elija los años.
+- **Reanálisis ERA5:** desde 1940. Requiere una cuenta gratuita de Copernicus CDS (`~/.cdsapirc`, `CDSAPI_KEY` o pegar el token la primera vez) o un archivo propio (`.nc` o `.zip`, hasta 200 MB). Los meses descargados quedan en `era5_cache/`.
 
-1. **Modo de Operación**:
-   - `⏳ Hindcasting Histórico Atlas UV (1980 - 2015)`: Para estudios de clima marítimo, estadística de extremos y análisis de 36 años históricos con datos Atlas UV.
-   - `🌍 Hindcasting Histórico ERA5 (Copernicus CDS, 1940 - Presente)`: Para estudios desde 1940 hasta el presente con resolución horaria nativa usando una cuenta gratuita de Copernicus CDS (`~/.cdsapirc` o API Key) o archivos NetCDF ERA5 locales.
-   - `🔮 Forecasting Operacional NOAA WW3 (Tiempo Real)`: Para pronóstico operacional a 5–6 días forzado con el modelo global WAVEWATCH III de la NOAA.
+**Revisar y descargar (pestañas inferiores)**
+- Datos y descarga (CSV en hora UTC), rosas de oleaje, boyas y pesos, transferencia (Ka, dirección y calculadora) y malla local.
 
-2. **1. Selección de punto costero**:
-   - **Catálogo**: Selección guiada entre `Puerto` (25 sitios), `Nodo_Interes` (57 sitios) o `Caleta_DOP` (569 caletas pesqueras de Chile).
-   - **Coordenadas**: Ingreso manual de `(Longitud, Latitud)` dentro de la malla `chile_250k`.
+**Ajustes avanzados:** barra lateral, con la flecha de la esquina superior izquierda: grilla de boyas, ponderación, periodo y dirección de entrada, y resolución de salida.
 
-3. **2. Boyas de Aguas Profundas (AP)**:
-   - Grilla: `Boyas cada 1° (-18° a -45°S, 28 boyas)` o `Nodos Atlas UV (14 nodos)`.
-   - Esquema de ponderación:
-     - `Distancia + Dirección AP (Recomendado)`: Pondera cada boya según su distancia y su alineación aguas arriba respecto a la dirección de oleaje incidente $\theta_{\text{AP}}$.
-     - `Inverso de la Distancia (IDW)`: Ponderación estática por distancia geodésica.
-     - `Boya única más cercana`: Selecciona únicamente la boya más próxima.
-
-4. **3. Parámetros y Fechas / Pronóstico**:
-   - **Si está en Modo Hindcast**: Selección de periodo de entrada (`Tp`, `Tm`, `Tz`, `Te`), dirección (`Dm`, `Dp`), paso temporal (`1 hora` o `3 horas`) y rango de años ($1980\text{–}2015$).
-   - **Si está en Modo Forecast**:
-     - **Servidor NOAA**: `NOAA ERDDAP (WW3 Global)` [Recomendado] o `NOAA NOMADS (GFS-Wave GRIB2)`.
-     - **Botón `🔄 Actualizar Pronóstico NOAA`**: Permite forzar una descarga en vivo de los servidores de NOAA cuando se requiera la corrida más reciente.
-     - **Horizonte de visualización**: `Todo el pronóstico disponible (~5 a 6 días)`, `Próximas 24 horas`, `48 horas`, `72 horas` o `5 días`.
-     - **Resolución**: `Cada 3 horas (Nativo WW3)` o `Cada 1 hora (Interpolado horario)`.
-
-### Pestañas de Resultados:
-
-- **Pestaña 1 (Ubicación, Malla y Boyas AP)**: Mapa regional interactivo con las boyas activas, vectores de ponderación y zoom a los elementos finitos de la malla `chile_250k`.
-- **Pestaña 2 (Matrices de Transferencia)**: Mapas de calor de $K_a(T, \theta)$ y $\text{Dir}(T, \theta)$ locales con calculadora puntual en tiempo real.
-- **Pestaña 3 (Ponderación Multi-Boya)**: Curvas dinámicas $\omega_i(\theta)$ y tabla resumen con distancias, acimutes y pesos.
-- **Pestaña 4 (Serie de Tiempo y Rosas)**:
-  - En **Hindcasting**: Gráfico WebGL multivariable (1980–2015), rosas de oleaje AP/AS y botón de descarga `hindcast_AS_...csv`.
-  - En **Forecasting**: Gráfico WebGL del pronóstico horario/tri-horario comparando $H_{m0}$ oceánico vs costero, periodo $T_p$, direcciones $\text{Dir}$, tabla detallada y botón de descarga `forecast_AS_...csv`.
+> **Acceso desde otros equipos:** la aplicación solo responde en el equipo donde se ejecuta. Para abrirla a la red use `--server.address 0.0.0.0` (o `OLEAJE_HOST=0.0.0.0` con los lanzadores). No tiene usuarios ni contraseñas: cualquiera que llegue al puerto puede usarla y gastar la cuota de su cuenta Copernicus. Publíquela solo en una red de confianza o detrás de un proxy con autenticación.
 
 ---
 

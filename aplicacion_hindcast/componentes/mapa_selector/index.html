@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+  html, body { margin: 0; font-family: "Source Sans Pro", system-ui, sans-serif; }
+  #mapa { width: 100%; border-radius: 8px; background: #dfe5e8; cursor: crosshair; }
+  .leaflet-container { font: inherit; }
+  .leaflet-interactive { cursor: pointer; }
+  .caja { background: rgba(255,255,255,.93); color: #1d2b33; padding: 6px 9px; border-radius: 5px;
+          font-size: 12px; line-height: 1.55; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .caja i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px;
+            border: 1.5px solid #fff; box-shadow: 0 0 0 1px #6b7a83; }
+  .coord { font-variant-numeric: tabular-nums; }
+  .sel { width: 18px; height: 18px; border-radius: 50%; background: #d6293e; border: 3px solid #fff;
+         box-shadow: 0 0 0 2px #d6293e, 0 2px 6px rgba(0,0,0,.5); box-sizing: border-box; }
+</style>
+</head>
+<body>
+<div id="mapa"></div>
+<script src="leaflet.js"></script>
+<script>
+const enviar = (type, datos) => window.parent.postMessage({isStreamlitMessage: true, type, ...datos}, "*");
+const COLOR = {dentro: "#0b7a75", borde: "#e08a00", fuera: "#8a969c"};
+const TEXTO = {dentro: "dentro de la malla", borde: "junto al borde de la malla", fuera: "Sin cobertura: lago, canal o zona fuera de la malla"};
+// Los nombres vienen de catálogos externos: se escapan antes de usarlos como HTML.
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+let mapa, capas, sitiosDibujados = false, capaBoyas, marcador, ultimoClic = null, claveSel = null;
+
+function elegir(datos) {
+  ultimoClic = `${datos.lon},${datos.lat}`;
+  // El marcador se mueve cuando el servidor acepta el punto, no antes.
+  enviar("streamlit:setComponentValue", {value: {...datos, id: Date.now()}, dataType: "json"});
+}
+
+function marcar(lat, lon, nombre) {
+  if (!marcador) {
+    marcador = L.marker([lat, lon], {
+      icon: L.divIcon({className: "", html: '<div class="sel"></div>', iconSize: [18, 18]}),
+      interactive: false, zIndexOffset: 1000,
+    }).addTo(mapa);
+    marcador.bindTooltip("", {permanent: true, direction: "right", offset: [12, 0]});
+  }
+  marcador.setLatLng([lat, lon]).setTooltipContent(esc(nombre));
+}
+
+function crear() {
+  mapa = L.map("mapa", {preferCanvas: true, minZoom: 4, maxZoom: 17});
+  // Leaflet enfoca el mapa al presionar; si no cabe entero en pantalla, la página se desplazaría
+  // a mitad del clic y el punto elegido sería otro.
+  const div = mapa.getContainer();
+  div.focus = () => HTMLElement.prototype.focus.call(div, {preventScroll: true});
+  const esri = "https://server.arcgisonline.com/ArcGIS/rest/services/";
+  const bases = {
+    "Mapa": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      {maxZoom: 19, attribution: "© OpenStreetMap"}),
+    "Satélite": L.tileLayer(esri + "World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      {maxZoom: 17, attribution: "Imágenes © Esri, Maxar, Earthstar Geographics"}),
+    "Batimetría": L.tileLayer(esri + "Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}",
+      {maxZoom: 17, maxNativeZoom: 10, attribution: "© Esri, GEBCO, NOAA"}),
+  };
+  bases["Mapa"].addTo(mapa);
+
+  capas = {
+    puertos: L.layerGroup().addTo(mapa), nodos: L.layerGroup().addTo(mapa),
+    caletas: L.layerGroup().addTo(mapa), fuera: L.layerGroup().addTo(mapa),
+  };
+  capaBoyas = L.layerGroup().addTo(mapa);
+  L.control.layers(bases, {
+    "Puertos": capas.puertos, "Nodos de interés": capas.nodos, "Caletas y obras": capas.caletas,
+    "Sitios sin cobertura": capas.fuera, "Boyas de aguas profundas": capaBoyas,
+  }).addTo(mapa);
+  L.control.scale({imperial: false}).addTo(mapa);
+
+  const leyenda = L.control({position: "bottomright"});
+  leyenda.onAdd = () => {
+    const d = L.DomUtil.create("div", "caja");
+    d.innerHTML = `<i style="background:${COLOR.dentro}"></i>Dentro de la malla<br>` +
+      `<i style="background:${COLOR.borde}"></i>A menos de 2 km<br>` +
+      `<i style="background:${COLOR.fuera}"></i>Sin cobertura<br>` +
+      `<i style="background:#3556a8;border-radius:2px"></i>Boya activa<br><span class="coord">&nbsp;</span>`;
+    return d;
+  };
+  leyenda.addTo(mapa);
+  const lectura = leyenda.getContainer().querySelector(".coord");
+  mapa.on("mousemove", e => { lectura.textContent = `${e.latlng.lat.toFixed(4)}°, ${e.latlng.lng.toFixed(4)}°`; });
+  mapa.on("click", e => elegir({lon: +e.latlng.lng.toFixed(5), lat: +e.latlng.lat.toFixed(5)}));
+
+  // El dominio va bajo las teselas: sin internet sigue habiendo un mapa utilizable.
+  mapa.createPane("fondo").style.zIndex = 150;
+  mapa.createPane("limite").style.zIndex = 350;
+  mapa.getPane("limite").style.pointerEvents = "none";
+  fetch("dominio.json").then(r => r.json()).then(anillos => {
+    L.polygon(anillos, {pane: "fondo", stroke: false, fillColor: "#a9cfe0", fillOpacity: 1, interactive: false,
+      renderer: L.canvas({pane: "fondo"})}).addTo(mapa);
+    L.polygon(anillos, {pane: "limite", color: "#0b7a75", weight: 1.2, fill: false, interactive: false,
+      renderer: L.canvas({pane: "limite"})}).addTo(mapa);
+  });
+}
+
+function dibujarSitios(sitios) {
+  for (const s of sitios) {
+    const puerto = s.categoria === "Puerto";
+    const grupo = s.cobertura === "fuera" ? capas.fuera
+      : puerto ? capas.puertos : s.categoria === "Nodo_Interes" ? capas.nodos : capas.caletas;
+    const fuera = s.cobertura === "fuera";
+    const punto = L.circleMarker([s.lat, s.lon], {
+      radius: puerto ? 7 : fuera ? 4 : 5, color: "#fff", weight: fuera ? 1 : 1.5,
+      fillColor: COLOR[s.cobertura], fillOpacity: fuera ? .7 : .95, bubblingMouseEvents: false,
+    }).bindTooltip(`<b>${esc(s.etiqueta)}</b><br>${TEXTO[s.cobertura]}`)
+      .addTo(grupo);
+    // Los grises también escuchan el clic: si no, Leaflet se lo pasa al mapa como punto libre.
+    punto.on("click", () => { if (!fuera) elegir({lon: s.lon, lat: s.lat, indice: s.indice}); });
+  }
+  sitiosDibujados = true;
+}
+
+function dibujarBoyas(boyas, sel) {
+  capaBoyas.clearLayers();
+  for (const b of boyas) {
+    const activa = b.peso > 0;
+    if (activa) L.polyline([[sel.lat, sel.lon], [b.lat, b.lon]],
+      {color: "#3556a8", weight: 1 + 6 * b.peso, opacity: .55, interactive: false}).addTo(capaBoyas);
+    L.circleMarker([b.lat, b.lon], {radius: activa ? 6 + 8 * b.peso : 4, color: "#3556a8", weight: 1.5,
+      fillColor: activa ? "#3556a8" : "#fff", fillOpacity: .9, bubblingMouseEvents: true})
+      .bindTooltip(esc(b.nombre) + (activa ? `: peso ${(100 * b.peso).toFixed(0)} %` : "")).addTo(capaBoyas);
+  }
+}
+
+window.addEventListener("message", ev => {
+  if (ev.source !== window.parent || ev.data.type !== "streamlit:render") return;
+  const a = ev.data.args, s = a.seleccion;
+  document.getElementById("mapa").style.height = a.alto + "px";
+  enviar("streamlit:setFrameHeight", {height: a.alto});
+  const nuevo = !mapa;
+  if (nuevo) crear();
+  mapa.invalidateSize();
+  if (!sitiosDibujados) dibujarSitios(a.sitios);
+
+  const clave = `${s.lon},${s.lat}`;
+  if (nuevo) mapa.setView([s.lat, s.lon], 9);
+  // Solo recentra si el cambio vino del buscador; tras un clic la vista no se mueve.
+  else if (clave !== claveSel && clave !== ultimoClic) mapa.setView([s.lat, s.lon], Math.max(mapa.getZoom(), 11));
+  claveSel = clave;
+  marcar(s.lat, s.lon, s.nombre);
+  dibujarBoyas(a.boyas, s);
+});
+enviar("streamlit:componentReady", {apiVersion: 1});
+</script>
+</body>
+</html>

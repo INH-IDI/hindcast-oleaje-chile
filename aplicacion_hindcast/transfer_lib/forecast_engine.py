@@ -45,7 +45,10 @@ class DeepWaterForecastDB:
         self.lats = np.array(lats, dtype=np.float64)
         self.lons = np.array(lons, dtype=np.float64)
         self.names = list(names)
+        # Siempre UTC sin zona: ERDDAP entrega zona y el caché no, y no se pueden comparar entre sí.
         self.timestamps = pd.DatetimeIndex(timestamps)
+        if self.timestamps.tz is not None:
+            self.timestamps = self.timestamps.tz_convert("UTC").tz_localize(None)
         self.data = {k: np.array(v, dtype=np.float32) for k, v in data.items()}
         self.metadata = metadata or {}
 
@@ -135,9 +138,17 @@ class NOAAWaveForecastClient:
         c_file = self.get_cache_file(buoy_mode)
         if not c_file.exists():
             return False
-        mtime = datetime.fromtimestamp(c_file.stat().st_mtime, tz=timezone.utc)
-        age_hours = (datetime.now(timezone.utc) - mtime).total_seconds() / 3600.0
-        return age_hours < max_age_hours
+        # Se usa la fecha de descarga guardada dentro del archivo: la del sistema de archivos
+        # cambia al copiar, clonar o descomprimir y haría pasar por nuevo un pronóstico viejo.
+        try:
+            with np.load(c_file, allow_pickle=False) as d:
+                created = pd.Timestamp(str(d["meta_created_at"]))
+        except Exception:
+            return False
+        if created.tz is None:
+            created = created.tz_localize("UTC")
+        age_hours = (pd.Timestamp.now(tz="UTC") - created).total_seconds() / 3600.0
+        return 0.0 <= age_hours < max_age_hours
 
     def download_from_erddap(
         self,

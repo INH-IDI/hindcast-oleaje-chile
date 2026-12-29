@@ -12,6 +12,11 @@ import netCDF4 as nc
 from scipy.spatial import cKDTree
 from scipy.interpolate import RegularGridInterpolator
 
+# Distancia máxima (km) al nodo de malla más cercano para aceptar un punto fuera de ella.
+# Las aristas costeras de chile_250k miden ~0,45 km (mediana). Más lejos (lagos, canales,
+# fiordos, islas oceánicas) la función de transferencia no representa el lugar.
+MAX_KM_FUERA_MALLA = 2.0
+
 
 @dataclass
 class LocalTransferFunction:
@@ -253,6 +258,14 @@ class TransferMatrixDB:
             "weights": w.astype(np.float64),
             "distance_km": float(d_km[0]),
         }
+
+    def coverage(self, lon_q: float, lat_q: float) -> Tuple[str, float]:
+        """Clasifica un punto: ('dentro' | 'borde' | 'fuera', km al nodo más cercano)."""
+        info = self.find_spatial_weights(lon_q, lat_q)
+        if info["method"] != "coastal_idw_fallback":
+            return "dentro", 0.0
+        km = info["distance_km"]
+        return ("borde" if km <= MAX_KM_FUERA_MALLA else "fuera"), km
 
     def get_local_transfer_function(self, lon_q: float, lat_q: float) -> LocalTransferFunction:
         """

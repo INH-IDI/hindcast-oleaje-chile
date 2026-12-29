@@ -10,7 +10,7 @@ Este documento reúne todas las instrucciones de uso, actualización de pronóst
 Para iniciar la aplicación gráfica completa:
 
 ```bash
-streamlit run aplicacion_hindcast/app.py --server.port 8501
+streamlit run aplicacion_hindcast/app.py --server.port 8501 --server.address localhost
 ```
 
 La aplicación abrirá la interfaz en `http://localhost:8501` mostrando:
@@ -21,29 +21,22 @@ La aplicación abrirá la interfaz en `http://localhost:8501` mostrando:
 
 ## 2. Instrucción de Uso de la Interfaz Gráfica
 
-En el panel lateral izquierdo (**Sidebar**), seleccione el modo de trabajo deseado:
+**Elegir el punto (columna izquierda)**
+- Haga clic en un sitio o en cualquier lugar del mar, o búsquelo por nombre. También puede ingresar coordenadas.
+- Verde: dentro de la malla SWAN. Naranjo: a menos de 2 km; se usan los tres nodos más cercanos. Gris: sin cobertura (lagos, canales, fiordos, islas oceánicas); no se puede elegir.
+- El botón de capas cambia el fondo (mapa, satélite, batimetría) y muestra u oculta sitios y boyas. Sin internet se ve solo el contorno de la malla.
 
-### Modo A: ⏳ Hindcasting Histórico Atlas UV (1980 – 2015)
-1. **Ubicación costera:** Seleccione un puerto (25 puertos), nodo de interés (57 sitios) o caleta DOP (569 caletas) del catálogo, o ingrese coordenadas `(Lon, Lat)`.
-2. **Boyas de Aguas Profundas:** Elija entre la red de 28 boyas cada 1° (`1deg`) o 14 nodos Atlas UV (`uv14`).
-3. **Ponderación:** Se recomienda `Distancia + Dirección AP` para considerar el efecto aguas arriba de la procedencia del oleaje.
-4. **Fechas:** Defina el rango de años entre 1980 y 2015 y la resolución temporal (1 hora o 3 horas).
-5. **Resultados:** En la pestaña **4** visualice la serie temporal multivariable y descargue el archivo `.CSV` correspondiente.
+**Elegir los datos (arriba)**
+- **Pronóstico:** NOAA WW3, unos 6 días. Muestra el valor más cercano a la hora actual y el máximo previsto. Avisa si no pudo actualizar o si el pronóstico ya venció.
+- **Histórico 1980–2015:** Atlas UV; elija los años.
+- **Reanálisis ERA5:** desde 1940. Requiere una cuenta gratuita de Copernicus CDS (`~/.cdsapirc`, `CDSAPI_KEY` o pegar el token la primera vez) o un archivo propio (`.nc` o `.zip`, hasta 200 MB). Los meses descargados quedan en `era5_cache/`.
 
-### Modo B: 🌍 Hindcasting Histórico ERA5 (Copernicus CDS, 1940 – Presente)
-1. **Cuenta Copernicus CDS:** Cree una cuenta gratuita en [cds.climate.copernicus.eu](https://cds.climate.copernicus.eu/), acepte los *Terms of Use* del dataset `reanalysis-era5-single-levels`, y copie su **Personal Access Token**.
-2. **Configuración de credenciales:** La app detecta automáticamente `~/.cdsapirc` o `CDSAPI_KEY`, o permite pegar su API Key en la barra lateral y guardarla con **💾 Guardar credenciales en ~/.cdsapirc**. También puede subir un NetCDF ERA5 local (`.nc` o `.zip`).
-3. **Fechas y resolución:** Elija cualquier rango desde `1940-01-01`, resolución de descarga (`1h` nativa ERA5 o `3h`), y haga clic en **⬇️ Descargar ERA5 desde Copernicus CDS y Simular**. Los bloques mensuales quedan guardados en `era5_cache/` para consultas futuras instantáneas.
+**Revisar y descargar (pestañas inferiores)**
+- Datos y descarga (CSV en hora UTC), rosas de oleaje, boyas y pesos, transferencia (Ka, dirección y calculadora) y malla local.
 
-### Modo C: 🔮 Forecasting Operacional NOAA WW3 (Tiempo Real)
-1. **Ubicación costera:** Seleccione el puerto, caleta o coordenada donde desea pronosticar el oleaje.
-2. **Servidor NOAA:**
-   - `NOAA ERDDAP (WW3 Global)`: Recomendado por velocidad y descarga directa de parámetros espectrales ($H_{m0}, T_p, \text{Dir}$).
-   - `NOAA NOMADS (GFS-Wave)`: Alternativa oficial directa por filtrado GRIB2.
-3. **Horizonte de Pronóstico:** Seleccione entre 24h, 48h, 72h, 120h (5 días) o todo el pronóstico disponible (~6 días).
-4. **Resolución:** Paso de 3 horas (nativo NOAA WW3) o 1 hora (interpolado horario).
-5. **Actualización:** Presione el botón **`🔄 Actualizar Pronóstico NOAA`** si desea forzar una consulta fresca a los servidores en la nube.
-6. **Resultados:** En la pestaña **4** analice la serie de tiempo pronosticada, la tabla horaria y descargue el archivo `forecast_AS_...csv`.
+**Ajustes avanzados:** barra lateral, con la flecha de la esquina superior izquierda: grilla de boyas, ponderación, periodo y dirección de entrada, y resolución de salida.
+
+> **Acceso desde otros equipos:** la aplicación solo responde en el equipo donde se ejecuta. Para abrirla a la red use `--server.address 0.0.0.0` (o `OLEAJE_HOST=0.0.0.0` con los lanzadores). No tiene usuarios ni contraseñas: cualquiera que llegue al puerto puede usarla y gastar la cuota de su cuenta Copernicus. Publíquela solo en una red de confianza o detrás de un proxy con autenticación.
 
 ---
 

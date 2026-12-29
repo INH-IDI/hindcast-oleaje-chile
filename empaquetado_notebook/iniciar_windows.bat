@@ -83,6 +83,8 @@ echo  Para detener la aplicacion, presione Ctrl + C en esta ventana.
 echo ======================================================================
 echo.
 
-python -m streamlit run app.py --server.port 8501
+:: Solo accesible desde este equipo. Para abrirlo a la red: set OLEAJE_HOST=0.0.0.0
+if not defined OLEAJE_HOST set "OLEAJE_HOST=localhost"
+python -m streamlit run app.py --server.port 8501 --server.address !OLEAJE_HOST! --browser.gatherUsageStats false
 
 pause

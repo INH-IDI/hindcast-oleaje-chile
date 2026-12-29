@@ -41,6 +41,7 @@ superSimple/
 │   │   ├── forecast_engine.py         # Cliente de pronóstico NOAA WW3 (ERDDAP/NOMADS) y caché
 │   │   ├── hindcast_engine.py         # Motor de simulación para Hindcasting y Forecasting
 │   │   └── mesh_interpolator.py       # Interpolador espacial baricéntrico y espectral 2D
+│   ├── componentes/                   # Mapa con selección por clic y gráficos de la interfaz
 │   ├── assets/                        # Recursos visuales (logotipo INH.png)
 │   ├── forecast_cache/                # Caché local de pronósticos descargados de NOAA
 │   ├── app.py                         # Interfaz gráfica interactiva en Streamlit + Plotly WebGL
@@ -104,7 +105,7 @@ Para usuarios que utilizan Linux como sistema operativo en su notebook, estació
      python3 -m venv .venv
      source .venv/bin/activate
      pip install -r empaquetado_notebook/requirements.txt
-     streamlit run aplicacion_hindcast/app.py --server.port 8501
+     streamlit run aplicacion_hindcast/app.py --server.port 8501 --server.address localhost
      ```
 
 4. **Paso 4 — Bases de datos:**
@@ -192,14 +193,24 @@ python3 datos_ap_uv/download_uv_hindcast.py
 ### 1. Interfaz Gráfica Web (Streamlit)
 
 ```bash
-streamlit run aplicacion_hindcast/app.py --server.port 8501
+streamlit run aplicacion_hindcast/app.py --server.port 8501 --server.address localhost
 ```
-En la barra lateral se puede alternar entre:
-- **⏳ Hindcasting Histórico Atlas UV (1980 - 2015)**
-- **🌍 Hindcasting Histórico ERA5 (Copernicus CDS, 1940 - Presente)**
-- **🔮 Forecasting Operacional NOAA WW3 (Tiempo Real)**
+**Elegir el punto (columna izquierda)**
+- Haga clic en un sitio o en cualquier lugar del mar, o búsquelo por nombre. También puede ingresar coordenadas.
+- Verde: dentro de la malla SWAN. Naranjo: a menos de 2 km; se usan los tres nodos más cercanos. Gris: sin cobertura (lagos, canales, fiordos, islas oceánicas); no se puede elegir.
+- El botón de capas cambia el fondo (mapa, satélite, batimetría) y muestra u oculta sitios y boyas. Sin internet se ve solo el contorno de la malla.
 
-> **Cuenta Copernicus CDS para ERA5:** Cree una cuenta gratuita en [cds.climate.copernicus.eu](https://cds.climate.copernicus.eu/), acepte los *Terms of Use* del dataset `reanalysis-era5-single-levels` y configure su **Personal Access Token** en `~/.cdsapirc` (`url: https://cds.climate.copernicus.eu/api` y `key: <SU_TOKEN>`) o directamente en la barra lateral de la app.
+**Elegir los datos (arriba)**
+- **Pronóstico:** NOAA WW3, unos 6 días. Muestra el valor más cercano a la hora actual y el máximo previsto. Avisa si no pudo actualizar o si el pronóstico ya venció.
+- **Histórico 1980–2015:** Atlas UV; elija los años.
+- **Reanálisis ERA5:** desde 1940. Requiere una cuenta gratuita de Copernicus CDS (`~/.cdsapirc`, `CDSAPI_KEY` o pegar el token la primera vez) o un archivo propio (`.nc` o `.zip`, hasta 200 MB). Los meses descargados quedan en `era5_cache/`.
+
+**Revisar y descargar (pestañas inferiores)**
+- Datos y descarga (CSV en hora UTC), rosas de oleaje, boyas y pesos, transferencia (Ka, dirección y calculadora) y malla local.
+
+**Ajustes avanzados:** barra lateral, con la flecha de la esquina superior izquierda: grilla de boyas, ponderación, periodo y dirección de entrada, y resolución de salida.
+
+> **Acceso desde otros equipos:** la aplicación solo responde en el equipo donde se ejecuta. Para abrirla a la red use `--server.address 0.0.0.0` (o `OLEAJE_HOST=0.0.0.0` con los lanzadores). No tiene usuarios ni contraseñas: cualquiera que llegue al puerto puede usarla y gastar la cuota de su cuenta Copernicus. Publíquela solo en una red de confianza o detrás de un proxy con autenticación.
 
 ### 2. Línea de Comandos (CLI)
 

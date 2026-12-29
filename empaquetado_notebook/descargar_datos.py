@@ -8,9 +8,9 @@ Descarga los archivos binarios pesados publicados en GitHub Releases si no está
 - hindcast_uv_14nodos.nc (~46 MB, opcional)
 """
 
+import hashlib
 import os
 import sys
-import shutil
 import urllib.request
 from pathlib import Path
 
@@ -25,25 +25,36 @@ FILES = [
     {
         "name": "matriz_transferencia_chile.nc",
         "size_mb": 985,
+        "sha256": "9717cee4500d22fa11dd762d32b5fcebbf7adee0b7167022ea972d792c2fe380",
         "required": True,
         "desc": "Matriz de transferencia SWAN (chile_250k)",
     },
     {
         "name": "hindcast_ap_1deg_chile.nc",
         "size_mb": 91,
+        "sha256": "b9cf816abbd21b47341eb57400bf2a106ef51fc35b4e07e1a478ff687645407a",
         "required": True,
         "desc": "Base de datos AP (28 boyas cada 1° latitud, 1980-2015)",
     },
     {
         "name": "hindcast_uv_14nodos.nc",
         "size_mb": 46,
+        "sha256": "925aa88c878bb19737d56846087b24a9854d5ba9981f18390cc1872b9fcd7940",
         "required": False,
         "desc": "Base de datos AP oficial Atlas UV (14 nodos, 1980-2015)",
     },
 ]
 
 
-def download_with_progress(url: str, dest_path: Path):
+def sha256_de(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for bloque in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(bloque)
+    return digest.hexdigest()
+
+
+def download_with_progress(url: str, dest_path: Path, sha256: str):
     print(f"\nDescargando: {url}")
     print(f"Destino: {dest_path}")
 
@@ -68,6 +79,8 @@ def download_with_progress(url: str, dest_path: Path):
         urllib.request.urlretrieve(url, tmp_path, reporthook=reporthook)
         print()
         if tmp_path.exists():
+            if sha256_de(tmp_path) != sha256:
+                raise RuntimeError("la huella SHA-256 no coincide: descarga incompleta o archivo alterado")
             tmp_path.replace(dest_path)
             print(f"OK: {dest_path.name} completado ({dest_path.stat().st_size / (1024*1024):.1f} MB)")
     except Exception as e:
@@ -120,7 +133,7 @@ def main():
                 print(f"[FALTA] {fname} (~{item['size_mb']} MB) - {item['desc']}")
                 url = f"{BASE_URL}/{fname}"
                 try:
-                    download_with_progress(url, target)
+                    download_with_progress(url, target, item["sha256"])
                 except Exception as err:
                     print(f"Error descargando {fname}: {err}")
                     print(f"Por favor descargue manualmente {fname} desde:")

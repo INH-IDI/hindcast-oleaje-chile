@@ -144,6 +144,12 @@ def main():
     )
     elapsed = time.perf_counter() - t0
 
+    if engine.ap_db.__class__.__name__ == "DeepWaterForecastDB" and engine.ap_db.metadata.get("warning"):
+        print(f"[AVISO] {engine.ap_db.metadata['warning']}", file=sys.stderr)
+    estado, km = engine.transfer_db.coverage(lon, lat)
+    if estado == "fuera":
+        print(f"[AVISO] Punto a {km:,.0f} km de la malla SWAN: el resultado NO es válido.", file=sys.stderr)
+
     print("=" * 72)
     print(f"SIMULACIÓN COSTERO: {result.site_name} (lon={result.lon:.4f}°, lat={result.lat:.4f}°, prof={result.depth:.1f}m)")
     print(f"Fuente AP          : {source_label}")
